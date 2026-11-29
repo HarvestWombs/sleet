@@ -2,7 +2,6 @@
 //! permissions, certificate errors, HTTPS-only upgrades, tracking prevention
 //! and clearing browsing data. WebView2-only; other platforms keep defaults.
 
-use serde::Serialize;
 use std::{
     collections::HashSet,
     sync::{
@@ -47,7 +46,8 @@ fn is_local(host: &str) -> bool {
     host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host.ends_with(".localhost")
 }
 
-/// `scheme://host[:port]` for a page address.
+/// `scheme://host[:port]` for a page address (used by the WebView2 handlers).
+#[cfg(target_os = "windows")]
 pub fn origin_of(url: &str) -> Option<String> {
     let parsed = Url::parse(url).ok()?;
     let host = parsed.host_str()?;
@@ -101,7 +101,8 @@ pub fn allow_certificate(host: String) {
     with_set(&CERT_ALLOWED, |set| set.insert(host));
 }
 
-#[derive(Clone, Serialize)]
+#[cfg(target_os = "windows")]
+#[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PermissionRequest {
     pub request_id: u64,
@@ -111,14 +112,16 @@ pub struct PermissionRequest {
     pub private: bool,
 }
 
-#[derive(Clone, Serialize)]
+#[cfg(target_os = "windows")]
+#[derive(Clone, serde::Serialize)]
 pub struct PopupBlocked {
     pub label: String,
     pub url: String,
     pub origin: String,
 }
 
-#[derive(Clone, Serialize)]
+#[cfg(target_os = "windows")]
+#[derive(Clone, serde::Serialize)]
 pub struct CertificateError {
     pub label: String,
     pub url: String,
@@ -126,7 +129,8 @@ pub struct CertificateError {
     pub problem: &'static str,
 }
 
-#[derive(Clone, Serialize)]
+#[cfg(target_os = "windows")]
+#[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HttpsFailed {
     pub label: String,

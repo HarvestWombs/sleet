@@ -641,6 +641,7 @@ impl Vault {
     }
 
     /// For an "update" offer: whether the submitted password differs from the saved one.
+    #[cfg(target_os = "windows")]
     pub fn offer_changes_password(&self, store: &Store, pending_id: &str) -> Result<bool> {
         let (origin, username, password) = {
             let inner = self.inner();

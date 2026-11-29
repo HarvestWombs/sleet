@@ -190,6 +190,36 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (val
 }
 
 /** Text field that commits on blur or Enter, so typing a URL doesn't apply half-finished values. */
+/** A duration in milliseconds: a slider for feel and a box for the exact number (saved on Enter or leaving the box). */
+function MillisecondsInput({ value, min, max, step, label, onCommit }: { value: number; min: number; max: number; step: number; label: string; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const clamp = (next: number) => Math.min(max, Math.max(min, Math.round(next)));
+  const commit = () => {
+    const next = Number(draft);
+    if (Number.isFinite(next) && draft.trim() !== "") onCommit(clamp(next));
+    else setDraft(String(value));
+  };
+  return (
+    <span className="settings-ms">
+      <input type="range" min={min} max={max} step={step} value={value} aria-label={`${label} (slider)`} onChange={(event) => onCommit(clamp(Number(event.target.value)))} />
+      <input
+        className="settings-input"
+        type="number"
+        min={min}
+        max={max}
+        step={1}
+        value={draft}
+        aria-label={label}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => { if (event.key === "Enter") commit(); if (event.key === "Escape") setDraft(String(value)); }}
+      />
+      <span className="settings-ms-unit">ms</span>
+    </span>
+  );
+}
+
 function CommitInput({ value, onCommit, placeholder, label }: { value: string; onCommit: (value: string) => void; placeholder?: string; label: string }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
@@ -470,7 +500,13 @@ export function SettingsSurface({ settings, section, downloadDirError, onChange,
       keywords: `keyboard shortcut key ${action.group} ${resolveShortcuts(settings.shortcuts)[action.id].join(" ")}`,
       control: <ShortcutKeys action={action} overrides={settings.shortcuts ?? {}} onChange={(shortcuts) => onChange({ shortcuts })} />,
     })),
-    { section: "shortcuts", label: "Fixed keys", detail: "Alt+1–9 and Alt with a longer number pick a tab by number, Ctrl+1–9 open your pinned sites in order (Ctrl+9 the last), Esc stops a page loading, Ctrl+scroll zooms.", keywords: "keyboard digits number tab pinned escape zoom", control: <span /> },
+    {
+      section: "shortcuts", label: "Wait for another tab digit",
+      detail: "With 10 or more tabs, Ctrl+1 could be the start of 12, so Sleet waits this long for another digit while Ctrl stays held. Letting go of Ctrl picks at once.",
+      keywords: "keyboard ctrl number digit tab delay wait timeout milliseconds",
+      control: <MillisecondsInput label="Wait for another tab digit" value={settings.tabNumberDelay} min={50} max={2000} step={10} onCommit={(tabNumberDelay) => onChange({ tabNumberDelay })} />,
+    },
+    { section: "shortcuts", label: "Fixed keys", detail: "Ctrl+1–9 and Ctrl with a longer number pick a tab by number, Alt+1–9 open your pinned sites in order (Alt+9 the last), with the number row or the numpad, Esc stops a page loading, Ctrl+scroll zooms.", keywords: "keyboard digits number tab pinned escape zoom", control: <span /> },
     { section: "advanced", label: "Updates", detail: "Sleet checks a signed release feed; nothing installs without your click.", keywords: "update version upgrade release about", control: <UpdateControl /> },
     { section: "advanced", label: "Custom user agent", detail: "Applies to tabs opened after the change. Leave empty for the default.", keywords: "ua", control: <CommitInput label="Custom user agent" value={settings.userAgent} onCommit={set("userAgent")} placeholder="Default" /> },
     { section: "advanced", label: "Developer tools", detail: "Inspect the current page", keywords: "devtools inspect debug", control: <button className="settings-button" onClick={onOpenDevtools}>Open</button> },

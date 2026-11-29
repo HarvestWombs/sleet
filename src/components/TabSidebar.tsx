@@ -1,5 +1,5 @@
 import { Anchor, ChevronRight, Columns2, Download, FolderOpen, History, List, Moon, Plus, Settings2, VenetianMask, Volume2, VolumeX, X, Frown, PanelLeftClose } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from "react";
+import { type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { BookmarkEditor } from "./BookmarkGrid";
 import { SleetLogo } from "./SleetLogo";
 import { displayHost, isHomeUrl } from "../lib/browser";
@@ -20,6 +20,8 @@ interface TabSidebarProps {
   history: HistoryEntry[];
   downloads: DownloadItem[];
   activeId: string;
+  /** Ctrl+digits typed so far: the tab with this number shows it'll be picked. */
+  pendingNumber?: number | null;
   /** Tabs whose page has been unloaded to save memory. */
   sleeping: Set<string>;
   /** Tabs whose page is loading (spinner in place of the icon). */
@@ -145,8 +147,14 @@ function slotAt(list: HTMLElement, y: number, count: number): DropSlot {
 }
 
 export function TabSidebar(props: TabSidebarProps) {
-  const { tabs, history, downloads, activeId, sleeping, loading, crashed, audio, detailed, surface, mode, onModeChange, onActivate, onClose, onNew, onNewPrivate, onReorder, onToggleMute, onOpenUrl, onOpenDownload, onRevealDownload, onContextMenu, tabMenu, historyMenu, downloadMenu, onSurfaceChange, sidebarWidth, onSidebarResize, onBookmarkTab, onTearOffTab, onHideSidebar, groups = [], editingGroup, onToggleGroup, onRenameGroup, onGroupColor, onEditGroup, onGroupWith, groupMenu, sidebarMenu, dockedIds, onDockDrag, onDockDrop } = props;
+  const { pendingNumber, tabs, history, downloads, activeId, sleeping, loading, crashed, audio, detailed, surface, mode, onModeChange, onActivate, onClose, onNew, onNewPrivate, onReorder, onToggleMute, onOpenUrl, onOpenDownload, onRevealDownload, onContextMenu, tabMenu, historyMenu, downloadMenu, onSurfaceChange, sidebarWidth, onSidebarResize, onBookmarkTab, onTearOffTab, onHideSidebar, groups = [], editingGroup, onToggleGroup, onRenameGroup, onGroupColor, onEditGroup, onGroupWith, groupMenu, sidebarMenu, dockedIds, onDockDrag, onDockDrop } = props;
   const listRef = useRef<HTMLDivElement>(null);
+  // The tab being switched to (Ctrl+number, Ctrl+Tab, a link…) scrolls into view if the list is scrolled past it;
+  // so does the tab Ctrl+digits is about to pick.
+  useEffect(() => {
+    const row = listRef.current?.querySelector<HTMLElement>(pendingNumber ? ".tab-item.is-pending" : ".tab-item.is-active");
+    row?.scrollIntoView({ block: "nearest" });
+  }, [activeId, pendingNumber, mode, tabs.length]);
   const suppressClick = useRef(false);
   /** The tab being dragged and where it would land (see `slotAt`). */
   const [drag, setDrag] = useState<{ id: string; slot: DropSlot | null } | null>(null);
@@ -346,7 +354,7 @@ export function TabSidebar(props: TabSidebarProps) {
             const lastInGroup = !!group && tabs[index + 1]?.groupId !== group.id;
             return [...header, (
               <div
-                className={`tab-item ${group ? "is-grouped" : ""} ${lastInGroup ? "is-group-end" : ""} ${tab.id === activeId && surface === "browser" ? "is-active" : ""} ${asleep ? "is-asleep" : ""} ${tab.private ? "is-private" : ""} ${drag?.id === tab.id ? "is-dragging" : ""} ${lineOn(rowKey)} ${slot?.row === rowKey && slot.group ? "is-drop-grouped" : ""}`}
+                className={`tab-item ${group ? "is-grouped" : ""} ${lastInGroup ? "is-group-end" : ""} ${tab.id === activeId && surface === "browser" ? "is-active" : ""} ${pendingNumber === index + 1 ? "is-pending" : ""} ${asleep ? "is-asleep" : ""} ${tab.private ? "is-private" : ""} ${drag?.id === tab.id ? "is-dragging" : ""} ${lineOn(rowKey)} ${slot?.row === rowKey && slot.group ? "is-drop-grouped" : ""}`}
                 style={color ? ({ "--group": color } as CSSProperties) : undefined}
                 key={tab.id}
                 data-row={rowKey}

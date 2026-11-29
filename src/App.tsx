@@ -103,7 +103,6 @@ const filenameFrom = (url: string, path?: string) => {
   if (path) return path.split(/[\\/]/).at(-1) || "Download";
   try { return decodeURIComponent(new URL(url).pathname.split("/").at(-1) || "") || "Download"; } catch { return "Download"; }
 };
-const ALT_DIGIT_DELAY = 650;
 const copyText = (text: string) => { void navigator.clipboard?.writeText(text).catch(() => undefined); };
 /** Reverse image search URL for the chosen engine (Google Lens unless the engine has its own). */
 const imageSearchUrl = (engine: string, imageUrl: string) => engine === "bing"
@@ -216,7 +215,9 @@ export default function App() {
   const savedHistoryTabs = useRef(new Set<string>());
   /** Recently closed tabs, newest last, for "Reopen closed tab" (kept for this session). */
   const closedTabs = useRef<{ tab: BrowserTab; index: number }[]>([]);
-  const altDigits = useRef<{ value: string; timer: number | undefined }>({ value: "", timer: undefined });
+  /** Ctrl+digits typed so far, shown on the tab they'd pick while Sleet waits for another digit. */
+  const [pendingTabNumber, setPendingTabNumber] = useState<number | null>(null);
+  const tabDigits = useRef<{ value: string; timer: number | undefined }>({ value: "", timer: undefined });
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
   const settingsRef = useRef(settings);
@@ -914,40 +915,68 @@ export default function App() {
     }
   }, []);
 
-  /** Ends an Alt+digits sequence (Alt released or the pause ran out). */
+  /** Selects tab `number` (1-based) and shows the tabs list. */
+  const pickTabNumber = useCallback((number: number) => {
+    const tab = tabsRef.current[number - 1];
+    if (!tab) return;
+    setSidebarMode("tabs");
+    selectTab(tab.id);
+  }, [selectTab]);
+
+  /** Ends a Ctrl+digits sequence (Ctrl released or the pause ran out): picks the number typed so far. */
   const commitTabDigits = useCallback(() => {
-    const buffer = altDigits.current;
+    const buffer = tabDigits.current;
     window.clearTimeout(buffer.timer);
+    const number = Number(buffer.value);
     buffer.value = "";
-  }, []);
+    setPendingTabNumber(null);
+    if (number) pickTabNumber(number);
+  }, [pickTabNumber]);
 
   /**
-   * Alt+digits selects a tab immediately: Alt+1 jumps to tab 1 at once, and a
-   * second digit typed quickly (Alt+1, 5) moves on to tab 15. The sequence ends
-   * when Alt is released, after a short pause, or when no longer number exists.
+   * Ctrl+digits picks a tab by number. A digit that can't start a longer
+   * number of an open tab picks at once (Ctrl+6 with 9 tabs); one that can
+   * (Ctrl+6 with 65 tabs) waits for the next digit, so Ctrl+6, 5 goes
+   * straight to tab 65 without stopping at tab 6. Releasing Ctrl picks right
+   * away; the wait (Settings › Keyboard shortcuts) only runs out while Ctrl
+   * stays held.
    */
   const pushTabDigit = useCallback((digit: string) => {
-    const buffer = altDigits.current;
-    const candidate = buffer.value + digit;
-    const number = Number(candidate);
-    if (!number) return;
+    const buffer = tabDigits.current;
     const count = tabsRef.current.length;
     window.clearTimeout(buffer.timer);
-    setSidebarMode("tabs");
-    if (number > count) {
-      // Too big as a continuation: treat this digit as a fresh number.
-      buffer.value = "";
-      if (buffer.value !== candidate && Number(digit) >= 1 && Number(digit) <= count) {
-        buffer.value = digit;
-        selectTab(tabsRef.current[Number(digit) - 1].id);
-      }
-    } else {
-      buffer.value = candidate;
-      selectTab(tabsRef.current[number - 1].id);
+    let candidate = buffer.value + digit;
+    if (Number(candidate) > count || !Number(candidate)) {
+      // Not a tab as a continuation: pick what was typed, and start over with this digit.
+      if (buffer.value) commitTabDigits();
+      candidate = digit;
     }
-    if (!buffer.value || Number(buffer.value) * 10 > count) { buffer.value = ""; return; }
-    buffer.timer = window.setTimeout(commitTabDigits, ALT_DIGIT_DELAY);
-  }, [commitTabDigits, selectTab]);
+    const number = Number(candidate);
+    if (!number || number > count) { buffer.value = ""; setPendingTabNumber(null); return; }
+    if (number * 10 > count) {
+      // No longer number can follow: pick it now.
+      buffer.value = "";
+      setPendingTabNumber(null);
+      pickTabNumber(number);
+      return;
+    }
+    buffer.value = candidate;
+    setPendingTabNumber(number);
+    buffer.timer = window.setTimeout(commitTabDigits, settingsRef.current.tabNumberDelay);
+  }, [commitTabDigits, pickTabNumber]);
+
+  // While a tab number waits, the first sign that Ctrl is no longer held picks it: the Ctrl keyup
+  // normally, or the pointer moving with Ctrl up (in case the keyup never arrives).
+  useEffect(() => {
+    if (pendingTabNumber === null) return;
+    const released = (event: PointerEvent) => { if (!event.ctrlKey && !event.metaKey && tabDigits.current.value) commitTabDigits(); };
+    window.addEventListener("pointermove", released, true);
+    window.addEventListener("pointerdown", released, true);
+    return () => {
+      window.removeEventListener("pointermove", released, true);
+      window.removeEventListener("pointerdown", released, true);
+    };
+  }, [pendingTabNumber, commitTabDigits]);
 
   /** Commands added later (tabs by position, find, print, full screen...). */
   const moreShortcutsRef = useRef<(command: string) => boolean>(() => false);
@@ -1709,17 +1738,21 @@ export default function App() {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       // The shortcut editor is recording a key: leave it alone.
       if (document.body.dataset.recordingShortcut) return;
+      // Ctrl was let go without its keyup reaching us: pick the waiting tab now.
+      if (tabDigits.current.value && !event.ctrlKey && !event.metaKey) runShortcut("tab-commit");
       const inField = !!(event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable]");
-      // Alt+digits pick a tab by number (Alt released commits), Ctrl+1–9 open a pinned site; not editable.
-      if (event.altKey && !event.ctrlKey && !event.metaKey && /^Digit[0-9]$/.test(event.code)) {
-        event.preventDefault();
-        runShortcut(`tab-digit-${event.code.slice(5)}`);
-        return;
-      }
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && /^Digit[1-9]$/.test(event.code)) {
+      // Ctrl+digits pick a tab by number (releasing Ctrl picks), Alt+1–9 open a pinned site; not editable.
+      // The number row and the numpad both count. Ctrl+0 on its own still resets zoom.
+      const digit = /^(?:Digit|Numpad)([0-9])$/.exec(event.code)?.[1];
+      if (digit && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (digit !== "0" || tabDigits.current.value)) {
         event.preventDefault();
         event.stopPropagation();
-        runShortcut(`pinned-index-${event.code.slice(5)}`);
+        runShortcut(`tab-digit-${digit}`);
+        return;
+      }
+      if (digit && digit !== "0" && event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        runShortcut(`pinned-index-${digit}`);
         return;
       }
       if (event.key === "Escape" && !inField && !event.ctrlKey && !event.altKey && loadingRef.current.has(activeIdRef.current)) { runShortcut("stop"); return; }
@@ -1735,7 +1768,7 @@ export default function App() {
     // Ctrl+scroll over the chrome must never zoom Sleet itself.
     const onWheel = (event: WheelEvent) => { if (event.ctrlKey) event.preventDefault(); };
     const onKeyUp = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Alt" && altDigits.current.value) { event.preventDefault(); runShortcut("tab-commit"); }
+      if ((event.key === "Control" || event.key === "Meta") && tabDigits.current.value) { event.preventDefault(); runShortcut("tab-commit"); }
     };
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp, true);
@@ -2058,8 +2091,9 @@ export default function App() {
   /** Arc-style: a bookmark jumps to its tab when open, else opens one tied to it. */
   const openBookmark = (bookmark: Bookmark, inNewTab: boolean) => {
     if (!bookmark.url) return;
-    // "New tab every time": each click opens another tab (still linked, so the tile shows it's open).
-    if (bookmark.multiTab && !inNewTab) { void newTab(bookmark.url, { bookmarkId: bookmark.id }); return; }
+    // By default each click opens another tab (linked, so the tile shows it's open); "Single instance"
+    // goes back to the tab it opened before, if that's still open.
+    if (!bookmark.singleTab && !inNewTab) { void newTab(bookmark.url, { bookmarkId: bookmark.id }); return; }
     const linked = !inNewTab && tabs.find((tab) => tab.bookmarkId === bookmark.id && !tab.private);
     if (linked) { setSidebarMode("tabs"); selectTab(linked.id); return; }
     void newTab(bookmark.url, inNewTab ? { nextToActive: true } : { bookmarkId: bookmark.id });
@@ -2091,7 +2125,7 @@ export default function App() {
       "separator",
       { label: "Copy link", key: "c", onSelect: () => bookmark.url && copyText(bookmark.url) },
       { label: "Edit", key: "e", onSelect: () => setEditingBookmark(bookmark) },
-      { label: "New tab every time", key: "m", checked: !!bookmark.multiTab, onSelect: () => setBookmarks((tree) => updateBookmark(tree, bookmark.id, { multiTab: !bookmark.multiTab || undefined })) },
+      { label: "Single instance", key: "s", checked: !!bookmark.singleTab, onSelect: () => setBookmarks((tree) => updateBookmark(tree, bookmark.id, { singleTab: !bookmark.singleTab || undefined })) },
       "separator",
       { label: "Unpin", key: "r", danger: true, onSelect: () => setBookmarks((tree) => removeBookmark(tree, bookmark.id)) },
     ];
@@ -2367,7 +2401,7 @@ export default function App() {
   };
 
   moreShortcutsRef.current = (command: string) => {
-    // Ctrl+1–8: the pinned site in that place (folders' sites in order), Ctrl+9 the last one.
+    // Alt+1–8: the pinned site in that place (folders' sites in order), Alt+9 the last one.
     const pinned = /^pinned-index-([1-9])$/.exec(command);
     if (pinned) {
       const links = allLinks(bookmarks);
@@ -2431,6 +2465,7 @@ export default function App() {
   return (
     <div className={`app-shell ${immersive ? "is-immersive" : ""} ${sidebarHidden ? "is-sidebar-hidden" : ""}`} style={{ "--sidebar": `${sidebarWidth}px` } as CSSProperties}>
       <TabSidebar
+        pendingNumber={pendingTabNumber}
         bookmarksCollapsed={bookmarksCollapsed}
         onToggleBookmarks={() => setBookmarksCollapsed((collapsed) => !collapsed)}
         bookmarkCount={allLinks(bookmarks).length}

@@ -78,7 +78,8 @@ impl Store {
         run(&mut connection).map_err(err)
     }
 
-    /// Saved answer (`allow` / `block`) for a site permission, if any.
+    /// Saved answer (`allow` / `block`) for a site permission, if any (asked by the WebView2 permission handler).
+    #[cfg(target_os = "windows")]
     pub fn permission(&self, origin: &str, kind: &str) -> Result<Option<String>> {
         self.with(|c| {
             c.query_row("SELECT state FROM site_permissions WHERE origin = ?1 AND kind = ?2", [origin, kind], |row| row.get(0))

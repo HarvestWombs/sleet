@@ -6,13 +6,10 @@
 //! Submitted passwords stay in Rust (see Vault::offer); the UI only learns the
 //! site and username so it can ask "Save password?".
 //!
-//! Engine channel: WebView2 (Windows) today, wired in page_hooks.rs. macOS
-//! (WKScriptMessageHandler) and Linux (WebKitGTK) can call `handle` the same way.
-
-use crate::vault::{LoginOffer, Vault};
-use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager};
-use zeroize::Zeroizing;
+//! Engine channel: WebView2 (Windows) today, wired in page_hooks.rs, so the
+//! message handling below is built on Windows only. macOS
+//! (WKScriptMessageHandler) and Linux (WebKitGTK) can call `handle` the same
+//! way once they're wired: widen the `cfg` on `engine` then.
 
 /// Injected into every page's top frame. Untrusted by design: the page can
 /// tamper with it, so Rust treats everything it sends as a suggestion.
@@ -94,91 +91,102 @@ pub const PAGE_SCRIPT: &str = r#"
 })();
 "#;
 
-#[derive(Deserialize)]
-struct Rect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
+#[cfg(target_os = "windows")]
+pub use engine::handle;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PageMessage {
-    sleet: String,
-    #[serde(default)]
-    username: Option<String>,
-    #[serde(default)]
-    password: Option<Zeroizing<String>>,
-    #[serde(default)]
-    rect: Option<Rect>,
-    #[serde(default)]
-    new_password: bool,
-}
+#[cfg(target_os = "windows")]
+mod engine {
+    use crate::vault::{LoginOffer, Vault};
+    use serde::{Deserialize, Serialize};
+    use tauri::{AppHandle, Emitter, Manager};
+    use zeroize::Zeroizing;
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LoginFocus {
-    label: String,
-    origin: String,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    new_password: bool,
-}
+    #[derive(Deserialize)]
+    struct Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    }
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct OfferEvent {
-    label: String,
-    #[serde(flatten)]
-    offer: LoginOffer,
-}
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct PageMessage {
+        sleet: String,
+        #[serde(default)]
+        username: Option<String>,
+        #[serde(default)]
+        password: Option<Zeroizing<String>>,
+        #[serde(default)]
+        rect: Option<Rect>,
+        #[serde(default)]
+        new_password: bool,
+    }
 
-/// Handles one message from a page whose real origin is `origin`.
-pub fn handle(app: &AppHandle, label: &str, origin: &str, text: &str) {
-    let Ok(message) = serde_json::from_str::<PageMessage>(text) else { return };
-    match message.sleet.as_str() {
-        "login-focus" => {
-            let Some(rect) = message.rect else { return };
-            if !crate::privacy::is_private(label) {
-                let store = app.state::<crate::store::Store>();
-                crate::vault_commands::auto_unlock(app, &app.state::<Vault>(), &store);
+    #[derive(Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct LoginFocus {
+        label: String,
+        origin: String,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        new_password: bool,
+    }
+
+    #[derive(Clone, Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct OfferEvent {
+        label: String,
+        #[serde(flatten)]
+        offer: LoginOffer,
+    }
+
+    /// Handles one message from a page whose real origin is `origin`.
+    pub fn handle(app: &AppHandle, label: &str, origin: &str, text: &str) {
+        let Ok(message) = serde_json::from_str::<PageMessage>(text) else { return };
+        match message.sleet.as_str() {
+            "login-focus" => {
+                let Some(rect) = message.rect else { return };
+                if !crate::privacy::is_private(label) {
+                    let store = app.state::<crate::store::Store>();
+                    crate::vault_commands::auto_unlock(app, &app.state::<Vault>(), &store);
+                }
+                let _ = app.emit("sleet-login-focus", LoginFocus {
+                    label: label.into(),
+                    origin: origin.into(),
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                    new_password: message.new_password,
+                });
             }
-            let _ = app.emit("sleet-login-focus", LoginFocus {
-                label: label.into(),
-                origin: origin.into(),
-                x: rect.x,
-                y: rect.y,
-                width: rect.width,
-                height: rect.height,
-                new_password: message.new_password,
-            });
-        }
-        "login-blur" => {
-            let _ = app.emit("sleet-login-blur", label.to_string());
-        }
-        "login-submit" => {
-            // Private tabs never offer to save.
-            if crate::privacy::is_private(label) {
-                return;
+            "login-blur" => {
+                let _ = app.emit("sleet-login-blur", label.to_string());
             }
-            let Some(password) = message.password.filter(|password| !password.is_empty() && password.len() < 4096) else { return };
-            let username: String = message.username.unwrap_or_default().chars().take(512).collect();
-            let vault = app.state::<Vault>();
-            crate::vault_commands::auto_unlock(app, &vault, &app.state::<crate::store::Store>());
-            let Some(offer) = vault.offer(origin, &username, &password) else { return };
-            if offer.kind == "update" {
-                let store = app.state::<crate::store::Store>();
-                if !vault.offer_changes_password(&store, &offer.pending_id).unwrap_or(true) {
-                    // Same password as saved: nothing to ask.
-                    let _ = vault.resolve_offer(&store, &offer.pending_id, true);
+            "login-submit" => {
+                // Private tabs never offer to save.
+                if crate::privacy::is_private(label) {
                     return;
                 }
+                let Some(password) = message.password.filter(|password| !password.is_empty() && password.len() < 4096) else { return };
+                let username: String = message.username.unwrap_or_default().chars().take(512).collect();
+                let vault = app.state::<Vault>();
+                crate::vault_commands::auto_unlock(app, &vault, &app.state::<crate::store::Store>());
+                let Some(offer) = vault.offer(origin, &username, &password) else { return };
+                if offer.kind == "update" {
+                    let store = app.state::<crate::store::Store>();
+                    if !vault.offer_changes_password(&store, &offer.pending_id).unwrap_or(true) {
+                        // Same password as saved: nothing to ask.
+                        let _ = vault.resolve_offer(&store, &offer.pending_id, true);
+                        return;
+                    }
+                }
+                let _ = app.emit("sleet-password-offer", OfferEvent { label: label.into(), offer });
             }
-            let _ = app.emit("sleet-password-offer", OfferEvent { label: label.into(), offer });
+            _ => {}
         }
-        _ => {}
     }
 }

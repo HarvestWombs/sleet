@@ -127,13 +127,17 @@ async fn create_browser_view(
     let popup_label = label.clone();
 
     let mut builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(parsed))
+        // Tauri's own file-drop handler would take files dropped from the system
+        // before the page sees them (no HTML5 `drop`), breaking uploads by drag.
+        // Pages get the engine's normal drag and drop, like any browser.
+        .disable_drag_drop_handler()
         // The shortcut table as it is now (pages get updates after each load and on change).
         .initialization_script(&shortcuts_script())
         .initialization_script(
             r#"
               (() => {
                 const send = (command) => { window.location.href = `sleet-command://${command}`; };
-                let altDigits = false;
+                let tabDigits = false;
                 // Same key names as src/lib/shortcuts.ts: "Ctrl+Shift+N", "Alt+S", "F5".
                 const named = { Comma: ',', Period: '.', Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']',
                   Backslash: '\\', Backquote: '`', Minus: '-', Equal: '=', NumpadAdd: 'Plus', NumpadSubtract: '-',
@@ -156,18 +160,23 @@ async fn create_browser_view(
                   return [(event.ctrlKey || event.metaKey) ? 'Ctrl' : '', event.altKey ? 'Alt' : '', event.shiftKey ? 'Shift' : '', name].filter(Boolean).join('+');
                 };
                 document.addEventListener('keydown', (event) => {
-                  // Alt+digits pick a tab by number (released Alt commits); Ctrl+1–9 open a pinned site.
-                  if (event.altKey && !event.ctrlKey && !event.metaKey && /^Digit[0-9]$/.test(event.code)) {
+                  // Ctrl let go without its keyup arriving: pick the waiting tab first.
+                  if (tabDigits && !event.ctrlKey && !event.metaKey) { tabDigits = false; send('tab-commit'); }
+                  // Ctrl+digits pick a tab by number (releasing Ctrl picks); Alt+1–9 open a pinned site.
+                  // The number row and the numpad both count. Ctrl+0 on its own still resets zoom.
+                  const digitMatch = /^(?:Digit|Numpad)([0-9])$/.exec(event.code || '');
+                  const digit = digitMatch && digitMatch[1];
+                  if (digit && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (digit !== '0' || tabDigits)) {
                     event.preventDefault();
                     event.stopImmediatePropagation();
-                    altDigits = true;
-                    send(`tab-digit-${event.code.slice(5)}`);
+                    tabDigits = true;
+                    send(`tab-digit-${digit}`);
                     return;
                   }
-                  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && /^Digit[1-9]$/.test(event.code)) {
+                  if (digit && digit !== '0' && event.altKey && !event.ctrlKey && !event.metaKey) {
                     event.preventDefault();
                     event.stopImmediatePropagation();
-                    send(`pinned-index-${event.code.slice(5)}`);
+                    send(`pinned-index-${digit}`);
                     return;
                   }
                   if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.metaKey && document.readyState !== 'complete') { send('stop'); return; }
@@ -182,12 +191,18 @@ async fn create_browser_view(
                   send(command);
                 }, true);
                 document.addEventListener('keyup', (event) => {
-                  if (event.key === 'Alt' && altDigits) {
-                    altDigits = false;
+                  if ((event.key === 'Control' || event.key === 'Meta') && tabDigits) {
+                    tabDigits = false;
                     event.preventDefault();
                     send('tab-commit');
                   }
                 }, true);
+                // Ctrl let go without its keyup arriving: a pointer move with Ctrl up says so.
+                const ctrlReleased = (event) => {
+                  if (tabDigits && !event.ctrlKey && !event.metaKey) { tabDigits = false; send('tab-commit'); }
+                };
+                window.addEventListener('pointermove', ctrlReleased, true);
+                window.addEventListener('pointerdown', ctrlReleased, true);
                 let lastWheel = 0;
                 window.addEventListener('wheel', (event) => {
                   if (!event.ctrlKey) return;

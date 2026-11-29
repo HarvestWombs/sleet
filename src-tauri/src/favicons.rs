@@ -277,6 +277,7 @@ fn emit(app: &AppHandle, label: &str, icon: &str) {
 }
 
 /// The large icon already found for this origin, if any (used instead of the engine's small one).
+#[cfg(target_os = "windows")]
 pub fn cached(origin: &str) -> Option<String> {
     cache().lock().ok()?.get(origin).cloned().flatten()
 }

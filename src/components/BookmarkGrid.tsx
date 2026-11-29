@@ -108,8 +108,8 @@ export function BookmarkGrid({ bookmarks, expanded, stateOf, onOpen, onToggleFol
         data-bm-id={bookmark.id}
         data-bm-parent={parentId ?? ""}
         data-bm-index={index}
-        title={bookmark.kind === "folder" ? `${bookmark.title} (${bookmark.children?.length ?? 0})` : bookmark.multiTab ? `${bookmark.title}
-Opens a new tab every time` : bookmark.title}
+        title={bookmark.kind === "folder" ? `${bookmark.title} (${bookmark.children?.length ?? 0})` : bookmark.singleTab ? `${bookmark.title}
+Single instance: opens in its one tab` : bookmark.title}
         aria-label={bookmark.title}
         aria-expanded={bookmark.kind === "folder" ? isOpenFolder : undefined}
         onPointerDown={(event) => startDrag(event, bookmark)}
@@ -127,7 +127,7 @@ Opens a new tab every time` : bookmark.title}
             )
           : <SiteIcon url={bookmark.url} title={bookmark.title} className="bm-icon" />}
         <i className="bm-indicator" aria-hidden="true" />
-        {bookmark.multiTab && <i className="bm-multi" aria-hidden="true" />}
+        {bookmark.singleTab && <i className="bm-single" aria-hidden="true">1</i>}
       </button>
     );
   };

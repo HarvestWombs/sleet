@@ -1,10 +1,12 @@
 //! WebView2-specific features Tauri does not expose: page snapshots and
-//! download progress. Other platforms get graceful no-ops.
+//! download progress. Other platforms get graceful no-ops. The event payloads
+//! below are only built by the WebView2 code, so they only exist on Windows.
 
 use tauri::{AppHandle, Webview};
 
 /// A download changed state. Keyed by the address it started from, so
 /// redirects (GitHub release files, CDNs) still match the entry Sleet created.
+#[cfg(target_os = "windows")]
 #[derive(Clone, serde::Serialize)]
 pub struct DownloadState {
     pub label: String,
@@ -46,6 +48,7 @@ pub fn ask_save_path(suggested: &std::path::Path) -> Option<std::path::PathBuf> 
 
 /// Windows flagged a file type as potentially harmful; Sleet asks the user
 /// to keep or delete it, then answers with `resolve_download_check`.
+#[cfg(target_os = "windows")]
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DownloadCheck {
@@ -55,6 +58,7 @@ pub struct DownloadCheck {
     pub extension: String,
 }
 
+#[cfg(target_os = "windows")]
 #[derive(Clone, serde::Serialize)]
 pub struct DownloadProgress {
     pub label: String,

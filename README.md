@@ -94,7 +94,8 @@ Find in page, print and save as PDF, full-screen video, picture-sharp site icons
 | `Ctrl+Shift+N` | New private tab |
 | `Ctrl+W` / `Ctrl+Shift+T` | Close tab / reopen the last closed tab |
 | `Ctrl+Tab`, `Ctrl+PgDn` | Next tab (add `Shift`, or `PgUp`, for the previous one) |
-| `Ctrl+1` … `Ctrl+9` | Jump to a tab by position (`Alt` + digits types longer numbers) |
+| `Ctrl` + digits | Jump to a tab by number (type more digits for tab 10 and up; number row or numpad) |
+| `Alt+1` … `Alt+9` | Open a pinned site (`Alt+9` the last) |
 | `Alt+←` / `Alt+→` | Back / forward |
 | `Ctrl+R`, `F5` / `Esc` | Reload / stop loading |
 | `Ctrl+F`, `F3` | Find in page, next match (`Shift` for the previous one) |
@@ -143,7 +144,7 @@ npm run tauri build    # installers in src-tauri/target/release/bundle
 GitHub Actions builds everything.
 
 - **CI** (`ci.yml`): every push and pull request runs the type check, frontend tests and Rust tests on Windows and Linux.
-- **Release** (`release.yml`): pushing a `v*` tag builds Windows and Linux installers and attaches them to a **draft** release. Publishing the draft ships it, and installed copies offer the update in Settings → Advanced.
+- **Release** (`release.yml`): pushing a `v*` tag builds Windows and Linux installers and, once both builds succeed, publishes them as the latest release. Installed copies then offer the update in Settings → Advanced.
 
 To release, bump `version` in `src-tauri/tauri.conf.json` (the tag must match it) and add the version's section to [`CHANGELOG.md`](CHANGELOG.md), which becomes the release notes. Commit, then:
 

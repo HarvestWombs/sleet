@@ -4,6 +4,35 @@ What changed in each Sleet release. Each release's notes on GitHub come from
 its section here, so add one before tagging (the release build stops if the
 version has no section).
 
+## [Unreleased]
+
+## [0.1.4] - 2026-11-28
+
+### Changed
+
+- **Ctrl+number switches tabs** again (number row or numpad). Type more
+  digits for tab 10 and up: Ctrl+1, 2 goes straight to tab 12. Releasing Ctrl
+  picks at once; while Ctrl stays held, Sleet waits a moment for another digit
+  (Settings › Keyboard shortcuts › Wait for another tab digit). The tab it's
+  about to pick is outlined, and the tab list scrolls to the tab you switch to.
+- **Alt+number opens pinned sites** (Alt+9 the last).
+- Pinned sites now open a new tab each time by default. Turn on **Single
+  instance** (right-click a pinned site) to go back to its one tab instead;
+  those show a small "1".
+
+### Fixed
+
+- Drag and drop on sites works: dragging items within a page (like songs
+  into Suno's audio section) and dropping files from your computer. The
+  app's own drop handler used to take the drops before the page saw them.
+- The first arrow key press in the address suggestions now moves the
+  highlight (it used to land on the row already highlighted).
+- Linux builds no longer warn about Windows-only code.
+- Popups Sleet draws over pages (suggestions, notices, site info…) now give
+  their memory back after a minute unused, about 35 MB each. The tooltip and
+  context menu stay ready. In other windows than the first, rarely used ones
+  were never closed at all.
+
 ## [0.1.3] - 2026-11-27
 
 ### Added
@@ -79,6 +108,8 @@ First release.
 - Find in page, print and save as PDF, full-screen video, crash recovery and
   signed in-app updates.
 
+[0.1.4]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.4
+[0.1.3]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.3
 [0.1.2]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.2
 [0.1.1]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.1
 [0.1.0]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.0

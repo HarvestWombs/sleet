@@ -531,8 +531,15 @@ button.library-row:hover { background: var(--hover); }
 .context-menu button:disabled { cursor: default; opacity: .4; }
 .context-menu button.is-danger { color: var(--danger); }
 .context-menu kbd { flex: 0 0 auto; }
-/* Pinned site set to open a new tab every time: a small stacked-tabs mark in the corner */
-.bm-multi { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border: 1.5px solid var(--muted); border-radius: 2px; box-shadow: 2px -2px 0 -0.5px var(--raised), 2px -2px 0 1px var(--muted); pointer-events: none; }
+/* Pinned site set to "Single instance": a small "1" badge in the corner */
+.bm-single { position: absolute; top: 3px; right: 3px; display: grid; min-width: 13px; height: 13px; box-sizing: border-box; place-items: center; padding: 0 3px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--raised-2); color: var(--muted); font-size: 9px; font-style: normal; font-weight: 700; line-height: 1; pointer-events: none; }
+.settings-ms { display: inline-flex; align-items: center; gap: 10px; }
+.settings-ms input[type="range"] { width: 140px; accent-color: var(--accent); }
+.settings-ms .settings-input { width: 76px; text-align: right; }
+.settings-ms-unit { color: var(--muted); font-size: calc(13px * var(--text-scale)); }
+/* Ctrl+digits: the tab that will be picked if no other digit follows */
+.tab-item.is-pending { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.tab-item.is-pending .tab-number { color: var(--accent-ink); font-weight: 700; }
 .context-check { flex: 0 0 auto; margin-left: auto; color: var(--accent-ink); opacity: 0; }
 .context-check.is-on { opacity: 1; }
 .context-separator { height: 1px; margin: 5px 8px; background: var(--line); }

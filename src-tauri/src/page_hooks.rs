@@ -1,10 +1,12 @@
 //! Per-page WebView2 hooks: a browser-style context menu and audio state.
-//! Other platforms keep their engine defaults.
+//! Other platforms keep their engine defaults. The event payloads below are
+//! only built by the WebView2 code, so they only exist on Windows.
 
 use tauri::{AppHandle, Webview};
 
 /// A context menu item Sleet added was chosen. `action` is one of
 /// `open-tab`, `open-background-tab`, `open-image-tab`, `search-image`.
+#[cfg(target_os = "windows")]
 #[derive(Clone, serde::Serialize)]
 pub struct ContextAction {
     pub label: String,
@@ -13,6 +15,7 @@ pub struct ContextAction {
 }
 
 /// The page's icon as a PNG data URL (`None` when the page has none).
+#[cfg(target_os = "windows")]
 #[derive(Clone, serde::Serialize)]
 pub struct FaviconChange {
     pub label: String,
@@ -20,12 +23,14 @@ pub struct FaviconChange {
 }
 
 /// The page's address changed, including same-document (pushState) changes.
+#[cfg(target_os = "windows")]
 #[derive(Clone, serde::Serialize)]
 pub struct UrlChange {
     pub label: String,
     pub url: String,
 }
 
+#[cfg(target_os = "windows")]
 #[derive(Clone, serde::Serialize)]
 pub struct AudioState {
     pub label: String,

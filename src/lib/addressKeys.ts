@@ -37,7 +37,10 @@ export function handleAddressKey(event: KeyboardEvent<HTMLInputElement>, options
     if (suggestions.length === 0) return;
     event.preventDefault();
     const step = event.key === "ArrowDown" ? 1 : -1;
-    const from = selected >= 0 ? selected : step > 0 ? -1 : suggestions.length;
+    // Start from the row that already looks highlighted (an autocomplete match shows as the Enter
+    // row before any arrow is pressed), so the first press moves off it instead of onto it.
+    const shown = enterIndexOf(suggestions, selected);
+    const from = shown >= 0 ? shown : step > 0 ? -1 : suggestions.length;
     options.onSelect((from + step + suggestions.length) % suggestions.length);
     return;
   }

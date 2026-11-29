@@ -28,6 +28,11 @@ export interface Settings {
   downloadAsk: boolean;
   /** File extensions (lowercase, no dot) opened automatically when their download finishes. */
   autoOpenTypes: string[];
+  /**
+   * Ctrl+digits: milliseconds to wait for another digit while Ctrl stays held, when one could
+   * follow (Ctrl+1 with 12 tabs open). Releasing Ctrl picks at once regardless.
+   */
+  tabNumberDelay: number;
   /** Keyboard shortcuts changed from their defaults: action id → keys (lib/shortcuts.ts). */
   shortcuts: Record<string, string[]>;
   /** Bookmark tile size on the Home page, in pixels. */
@@ -93,6 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoOpenTypes: [],
   trustedDownloadTypes: [],
   shortcuts: {},
+  tabNumberDelay: 400,
   homeTileSize: 64,
   pinnedSize: 50,
   homeGroupTint: "subtle",

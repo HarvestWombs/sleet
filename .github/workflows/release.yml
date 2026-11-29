@@ -1,6 +1,8 @@
-# Builds Sleet for Windows and Linux and attaches the installers to a
-# draft GitHub release. Publish the draft to ship it: installed copies of Sleet
-# check the latest published release for updates.
+# Builds Sleet for Windows and Linux, attaches the installers to a GitHub
+# release, and publishes it as the latest release once every build has
+# succeeded. Installed copies of Sleet check the latest release for updates.
+# (The builds upload to a draft first, so nobody sees a half-finished release;
+# if a build fails, the draft stays unpublished.)
 #
 # Start a release: bump "version" in src-tauri/tauri.conf.json, add its
 # section to CHANGELOG.md (that's the release notes), commit, then
@@ -128,3 +130,17 @@ jobs:
           # latest.json: what installed copies read to find this release.
           includeUpdaterJson: ${{ vars.TAURI_UPDATER_PUBKEY != '' }}
           updaterJsonPreferNsis: true
+
+  # Every build uploaded: publish the draft and mark it as the latest release.
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the release as latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          gh release edit "v$version" --repo "${{ github.repository }}" --draft=false --latest

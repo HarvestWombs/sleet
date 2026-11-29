@@ -122,12 +122,18 @@ export async function stepHistory(tabId: string, back: boolean): Promise<boolean
 }
 
 /**
- * Overlays used now and then. Each overlay is its own engine process (~40 MB),
- * so these are created when first shown and closed after a while unused.
- * The frequent ones (toasts, suggestions, tooltips) stay ready so they appear instantly.
+ * Each overlay is its own engine process (~35 MB), created when first shown.
+ * Once hidden, it's closed after a while unused to give that memory back, and
+ * made again the next time it's needed (a fraction of a second, the first
+ * time). The tooltip and context menu are used constantly, so they stay
+ * ready. Labels are `overlay-<kind>` (main window) or `overlay-<kind>-<window>`.
  */
-const RARE_OVERLAYS = new Set(["overlay-siteinfo", "overlay-logins", "overlay-modal"]);
-const RELEASE_AFTER_MS = 30_000;
+const KEEP_READY = new Set(["tooltip", "menu"]);
+/** Rarely used overlays go sooner. */
+const RARE_OVERLAYS = new Set(["siteinfo", "logins", "modal"]);
+const RELEASE_RARE_MS = 30_000;
+const RELEASE_AFTER_MS = 60_000;
+const overlayKindOf = (label: string) => /^overlay-([a-z]+)/.exec(label)?.[1] ?? "";
 const releaseTimers = new Map<string, number>();
 const keepOverlay = (label: string) => {
   window.clearTimeout(releaseTimers.get(label));
@@ -149,12 +155,13 @@ export async function overlayPlace(label: string, bounds: ViewBounds) {
 
 export async function overlayHide(label: string) {
   if (!isTauri()) return;
-  if (RARE_OVERLAYS.has(label)) {
+  const kind = overlayKindOf(label);
+  if (!KEEP_READY.has(kind)) {
     keepOverlay(label);
     releaseTimers.set(label, window.setTimeout(() => {
       releaseTimers.delete(label);
       void invoke("overlay_release", { label }).catch(() => undefined);
-    }, RELEASE_AFTER_MS));
+    }, RARE_OVERLAYS.has(kind) ? RELEASE_RARE_MS : RELEASE_AFTER_MS));
   }
   await invoke("overlay_hide", { label }).catch(() => undefined);
 }
