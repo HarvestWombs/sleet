@@ -6,6 +6,13 @@ version has no section).
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-11-30
+
+### Fixed
+
+- A tab closed right after it opened (a sign-in popup, say) could leave
+  its page stuck on screen over whichever tab you picked next.
+
 ## [0.1.4] - 2026-11-28
 
 ### Changed
@@ -108,6 +115,7 @@ First release.
 - Find in page, print and save as PDF, full-screen video, crash recovery and
   signed in-app updates.
 
+[0.1.5]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.5
 [0.1.4]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.4
 [0.1.3]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.3
 [0.1.2]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.2

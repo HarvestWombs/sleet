@@ -96,6 +96,13 @@ fn set_shortcuts(app: AppHandle, table: std::collections::HashMap<String, String
 #[derive(Default)]
 struct DownloadDir(Mutex<Option<PathBuf>>);
 
+/// Page views still being created, and whether their tab closed meanwhile.
+/// Creating a view finishes on the main thread after the command starts, so a
+/// tab closed right after it opened (a sign-in popup, say) would otherwise
+/// find nothing to close and leave its page drawn over the other tabs.
+#[derive(Default)]
+struct PendingViews(Mutex<std::collections::HashMap<String, bool>>);
+
 #[tauri::command]
 async fn create_browser_view(
     app: AppHandle,
@@ -112,6 +119,9 @@ async fn create_browser_view(
     }
 
     let parsed = Url::parse(&url).map_err(|error| error.to_string())?;
+    if let Ok(mut pending) = app.state::<PendingViews>().0.lock() {
+        pending.insert(label.clone(), false);
+    }
     // The page goes in the window whose Sleet chrome asked for it.
     let window = caller.window();
 
@@ -370,9 +380,19 @@ async fn create_browser_view(
         privacy::mark_private(&label);
     }
 
-    let webview = window
-        .add_child(builder)
-        .map_err(|error| error.to_string())?;
+    let created = window.add_child(builder);
+    let closed_meanwhile = app
+        .state::<PendingViews>()
+        .0
+        .lock()
+        .ok()
+        .and_then(|mut pending| pending.remove(&label))
+        .unwrap_or(false);
+    let webview = created.map_err(|error| error.to_string())?;
+    if closed_meanwhile {
+        privacy::forget_view(&label);
+        return webview.close().map_err(|error| error.to_string());
+    }
 
     if let Some(zoom) = zoom.filter(|value| (*value - 1.0).abs() > f64::EPSILON) {
         let _ = webview.set_zoom(zoom);
@@ -390,6 +410,11 @@ fn close_browser_view(app: AppHandle, label: String) -> Result<(), String> {
     privacy::forget_view(&label);
     if let Some(webview) = app.get_webview(&label) {
         webview.close().map_err(|error| error.to_string())?;
+    } else if let Ok(mut pending) = app.state::<PendingViews>().0.lock() {
+        // Still being created: close it as soon as it exists.
+        if let Some(closed) = pending.get_mut(&label) {
+            *closed = true;
+        }
     }
     Ok(())
 }
@@ -409,12 +434,19 @@ fn navigate_browser_view(app: AppHandle, label: String, url: String) -> Result<(
 #[tauri::command]
 fn activate_browser_view(
     app: AppHandle,
+    caller: tauri::Webview,
     active_label: Option<String>,
     labels: Vec<String>,
     focus: Option<bool>,
     also_visible: Option<Vec<String>>,
 ) -> Result<(), String> {
     let also_visible = also_visible.unwrap_or_default();
+    // A page in this window whose tab is gone never stays drawn over the others.
+    for stray in caller.window().webviews() {
+        if stray.label().starts_with("page-") && !labels.iter().any(|label| label == stray.label()) {
+            let _ = stray.hide();
+        }
+    }
     for label in labels {
         if let Some(webview) = app.get_webview(&label) {
             if active_label.as_deref() == Some(label.as_str()) {
@@ -787,6 +819,7 @@ pub fn run() {
         .manage(default_browser::LaunchUrls(std::sync::Mutex::new(launch_urls)))
         .runtime(tauri_runtime_wry::Wry::default())
         .manage(DownloadDir::default())
+        .manage(PendingViews::default())
         .manage(windows::WindowStarts::default())
         .manage(windows::LastFocused::default())
         .on_window_event(|window, event| match event {
