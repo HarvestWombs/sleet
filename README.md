@@ -144,7 +144,7 @@ npm run tauri build    # installers in src-tauri/target/release/bundle
 GitHub Actions builds everything.
 
 - **CI** (`ci.yml`): every push and pull request runs the type check, frontend tests and Rust tests on Windows and Linux.
-- **Release** (`release.yml`): pushing a `v*` tag builds Windows and Linux installers and, once both builds succeed, publishes them as the latest release. Installed copies then offer the update in Settings → Advanced.
+- **Release** (`release.yml`): pushing a `v*` tag builds Windows and Linux installers and, once both builds succeed, publishes them as the latest release. Installed copies notice it within a few hours (shortly after start, then every 6 hours) and offer it in a notice and in Settings → Advanced.
 
 To release, bump `version` in `src-tauri/tauri.conf.json` (the tag must match it) and add the version's section to [`CHANGELOG.md`](CHANGELOG.md), which becomes the release notes. Commit, then:
 

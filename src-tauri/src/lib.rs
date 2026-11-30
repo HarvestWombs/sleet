@@ -113,6 +113,7 @@ async fn create_browser_view(
     zoom: Option<f64>,
     user_agent: Option<String>,
     private: Option<bool>,
+    hidden: Option<bool>,
 ) -> Result<(), String> {
     if app.get_webview(&label).is_some() {
         return Ok(());
@@ -392,6 +393,11 @@ async fn create_browser_view(
     if closed_meanwhile {
         privacy::forget_view(&label);
         return webview.close().map_err(|error| error.to_string());
+    }
+    if hidden.unwrap_or(false) {
+        // Loading in the background (a kept-active tab at startup): out of sight.
+        let _ = webview.hide();
+        page_hooks::set_low_memory(&webview, true);
     }
 
     if let Some(zoom) = zoom.filter(|value| (*value - 1.0).abs() > f64::EPSILON) {

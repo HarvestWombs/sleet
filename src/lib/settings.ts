@@ -69,6 +69,10 @@ export interface Settings {
   generatorLength: number;
   /** "Not now" on the default-browser prompt: never ask again (Settings still offers it). */
   defaultBrowserPromptDismissed: boolean;
+  /** Look for a new Sleet version in the background and offer it in a notice. */
+  updateCheck: boolean;
+  /** Version whose update notice was dismissed ("Later"): not offered again. */
+  updateDismissed: string;
   /** Answered the one-time "remember this device" offer for passwords. */
   rememberDevicePromptDismissed: boolean;
   /** "Always allow" answers for links that open other apps, as `origin|scheme`. */
@@ -116,6 +120,8 @@ export const DEFAULT_SETTINGS: Settings = {
   textAreas: {},
   toastPosition: "top-left",
   defaultBrowserPromptDismissed: false,
+  updateCheck: true,
+  updateDismissed: "",
   externalAllowed: [],
   rememberDevicePromptDismissed: false,
   passwordsOffer: true,

@@ -11,12 +11,13 @@ export type Prompt =
   | { kind: "https"; label: string; httpUrl: string; host: string }
   | { kind: "cert"; label: string; host: string; problem: string }
   | { kind: "default-browser" }
+  | { kind: "update"; version: string }
   | { kind: "remember-device" }
   | { kind: "external"; label: string; url: string; origin: string; scheme: string }
   | { kind: "password"; pendingId: string; label: string; origin: string; username: string; offer: "new" | "update" | "locked" };
 
 /** Answers: permission allow/block (":once" = don't remember), popup open/always, https or cert continue. */
-export type PromptChoice = "allow" | "block" | "allow:once" | "block:once" | "open" | "always" | "continue" | "make-default" | "not-now" | "turn-on" | "save" | "never" | "unlock";
+export type PromptChoice = "allow" | "block" | "allow:once" | "block:once" | "open" | "always" | "continue" | "make-default" | "install" | "not-now" | "turn-on" | "save" | "never" | "unlock";
 
 export interface Toast {
   id: string;
@@ -154,6 +155,21 @@ function PromptToast({ prompt, onChoice, onDismiss }: { prompt: Prompt; onChoice
           <span className="toast-actions">
             <button className="toast-action is-primary" onClick={() => onChoice("make-default")}>Make default</button>
             <button className="toast-action" onClick={() => onChoice("not-now")}>Not now</button>
+          </span>
+        </span>
+      </div>
+    );
+  }
+  if (prompt.kind === "update") {
+    return (
+      <div className="toast is-prompt" role="dialog" aria-label="Update available">
+        <Download size={19} className="toast-icon" />
+        <span className="toast-copy">
+          <strong>Sleet {prompt.version} is available</strong>
+          <small>Sleet restarts to finish, and your tabs come back.</small>
+          <span className="toast-actions">
+            <button className="toast-action is-primary" onClick={() => onChoice("install")}>Install and restart</button>
+            <button className="toast-action" onClick={() => onChoice("not-now")}>Later</button>
           </span>
         </span>
       </div>

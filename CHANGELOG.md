@@ -6,6 +6,16 @@ version has no section).
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-11-30
+
+### Changed
+
+- Tabs marked **Keep tab active** load in the background when Sleet starts,
+  so they're ready (and keep running) without being picked first.
+- Sleet checks for a new version shortly after it starts and every 6 hours,
+  and shows a notice with **Install and restart** when one is out. **Later**
+  skips that version. Turn it off in Settings › Advanced.
+
 ## [0.1.5] - 2026-11-30
 
 ### Fixed
@@ -115,6 +125,7 @@ First release.
 - Find in page, print and save as PDF, full-screen video, crash recovery and
   signed in-app updates.
 
+[0.1.6]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.6
 [0.1.5]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.5
 [0.1.4]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.4
 [0.1.3]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.3

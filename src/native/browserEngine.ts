@@ -27,6 +27,8 @@ export interface ViewOptions {
   userAgent?: string;
   /** InPrivate profile: nothing is kept after the last private tab closes. */
   private?: boolean;
+  /** Load out of sight (a kept-active tab at startup); activateView shows it later. */
+  hidden?: boolean;
 }
 
 export async function createView(tabId: string, url: string, bounds: ViewBounds, options: ViewOptions = {}) {
@@ -38,6 +40,7 @@ export async function createView(tabId: string, url: string, bounds: ViewBounds,
     zoom: options.zoom ?? null,
     userAgent: options.userAgent || null,
     private: options.private ?? false,
+    hidden: options.hidden ?? false,
   });
 }
 

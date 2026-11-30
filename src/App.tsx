@@ -65,6 +65,8 @@ import {
   type ExternalLinkEvent,
   type FindResult,
   type FullscreenEvent,
+  checkForUpdate,
+  installUpdate,
 } from "./native/browserEngine";
 import { FindBar } from "./components/FindBar";
 import { isModalPrompt, PromptModal } from "./components/PromptModal";
@@ -90,6 +92,9 @@ import { type VaultEntry, vaultSetRemember, vaultFill, vaultFillGenerated, vault
 import type { AudioState, BrowserTab, CertErrorEvent, ContextEvent, HttpsFailedEvent, PermissionRequestEvent, PopupBlockedEvent, DownloadCheckEvent, DownloadEvent, DownloadStateEvent, DownloadItem, DownloadProgressEvent, HistoryEntry, SidebarMode, Surface, ViewBounds } from "./types";
 
 // Unique per window: tab ids name page webviews, which every window shares one namespace for.
+/** First background update check after start, then how often after that. */
+const UPDATE_FIRST_CHECK_MS = 30_000;
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60_000;
 const initialTab: BrowserTab = { id: IS_MAIN_WINDOW ? "home" : `home${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`, title: "Home", url: HOME_URL, createdAt: Date.now() };
 
 const DEFAULT_SIDEBAR_WIDTH = 275;
@@ -322,7 +327,7 @@ export default function App() {
   }, [focusAddress]);
 
   /** Creates the page webview for a tab if it has none (new, unloaded, or leaving home). */
-  const ensureView = useCallback(async (tabId: string, url: string) => {
+  const ensureView = useCallback(async (tabId: string, url: string, background = false) => {
     if (isHomeUrl(url) || createdViews.current.has(tabId)) return;
     const bounds = getBounds(tabId);
     if (!bounds) return;
@@ -332,7 +337,7 @@ export default function App() {
     if ((tabsRef.current.find((tab) => tab.id === tabId)?.nav?.stack.length ?? 0) > 1) savedHistoryTabs.current.add(tabId);
     setSleeping((current) => { if (!current.has(tabId)) return current; const next = new Set(current); next.delete(tabId); return next; });
     const isPrivate = tabsRef.current.find((tab) => tab.id === tabId)?.private ?? false;
-    await createView(tabId, url, bounds, { zoom: tabZoom(tabId), userAgent: settingsRef.current.userAgent, private: isPrivate });
+    await createView(tabId, url, bounds, { zoom: tabZoom(tabId), userAgent: settingsRef.current.userAgent, private: isPrivate, hidden: background });
   }, [getBounds]);
 
   /**
@@ -1178,6 +1183,25 @@ export default function App() {
   }, [loginsMenu?.from]);
   useEffect(() => { setLoginsMenu(null); }, [activeId, surface]);
 
+  // Background update check (main window only): shortly after start, then every
+  // few hours. A new version shows a notice once; "Later" skips that version.
+  useEffect(() => {
+    if (!isTauri() || !IS_MAIN_WINDOW) return;
+    const check = () => {
+      if (!settingsRef.current.updateCheck) return;
+      void checkForUpdate().then((info) => {
+        const version = info.available;
+        if (!info.configured || !version || version === settingsRef.current.updateDismissed || !settingsRef.current.updateCheck) return;
+        setToasts((items) => items.some((item) => item.id === "update")
+          ? items.map((item) => item.id === "update" ? { ...item, prompt: { kind: "update", version } } : item)
+          : [...items, { id: "update", prompt: { kind: "update", version }, expiresAt: null }]);
+      }).catch(() => undefined);
+    };
+    const first = window.setTimeout(check, UPDATE_FIRST_CHECK_MS);
+    const timer = window.setInterval(check, UPDATE_CHECK_EVERY_MS);
+    return () => { window.clearTimeout(first); window.clearInterval(timer); };
+  }, []);
+
   // Links Sleet was launched with; default-browser status and a one-time prompt.
   // Runs once per launch, even when React mounts effects twice (development).
   const launchHandled = useRef(false);
@@ -1211,6 +1235,17 @@ export default function App() {
     void (async () => {
       await ensureView(tab.id, tab.url);
       await activateView(isHomeUrl(tab.url) ? null : tab.id, tabsRef.current.map((item) => item.id));
+      // Tabs marked "Keep tab active" load too, out of sight, one at a time after the active one.
+      const kept = tabsRef.current.filter((item) => item.keepActive && item.id !== tab.id && !isHomeUrl(item.url)).map((item) => item.id);
+      for (const id of kept) {
+        const current = tabsRef.current.find((item) => item.id === id);
+        if (!current?.keepActive) continue;
+        await ensureView(id, current.url, true);
+        // Picked while it loaded: it was created hidden, so show it now.
+        if (id === activeIdRef.current && surfaceRef.current === "browser") {
+          await activateView(id, tabsRef.current.map((item) => item.id));
+        }
+      }
     })();
   }, [ensureView]);
 
@@ -1267,6 +1302,15 @@ export default function App() {
     if (prompt.kind === "remember-device") {
       updateSettings({ rememberDevicePromptDismissed: true });
       if (choice === "turn-on") void vaultSetRemember(true).then(() => showMessage("Sleet won't ask for your master password on this device")).catch((error) => showMessage(vaultError(error)));
+      return;
+    }
+    if (prompt.kind === "update") {
+      if (choice === "install") {
+        showMessage(`Installing Sleet ${prompt.version}…`);
+        void installUpdate().catch((error) => showMessage(`Couldn't install the update: ${String(error)}`));
+      } else {
+        updateSettings({ updateDismissed: prompt.version });
+      }
       return;
     }
     if (prompt.kind === "default-browser") {
