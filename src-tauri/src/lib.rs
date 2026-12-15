@@ -308,12 +308,24 @@ async fn create_browser_view(
                 },
             );
         })
-        .on_new_window(move |url, _features| {
-            // On Windows the popup blocker (privacy.rs) decides and opens the tab.
-            #[cfg(not(target_os = "windows"))]
-            let _ = popup_app.emit("sleet-new-tab", serde_json::json!({ "label": popup_label, "url": url.as_str() }));
+        .on_new_window(move |url, features| {
+            // On Windows the popup blocker (privacy.rs) answered first.
             #[cfg(target_os = "windows")]
-            let _ = (&popup_app, &popup_label, url);
+            let allowed = privacy::take_new_window_answer(&popup_label).unwrap_or(true);
+            #[cfg(not(target_os = "windows"))]
+            let allowed = true;
+            if !allowed {
+                return NewWindowResponse::Deny;
+            }
+            // A popup that asks for a window size or position, or starts blank and is
+            // filled in by its opener (sign in with Google and other OAuth flows), needs
+            // to stay linked to the page that opened it (`window.opener`, postMessage,
+            // closing itself when done). The engine's own popup window keeps that link.
+            // Plain new-window links open as a Sleet tab.
+            if features.size().is_some() || features.position().is_some() || url.as_str() == "about:blank" {
+                return NewWindowResponse::Allow;
+            }
+            let _ = popup_app.emit("sleet-new-tab", serde_json::json!({ "label": popup_label, "url": url.as_str() }));
             NewWindowResponse::Deny
         })
         .on_download(move |_webview, event| {
@@ -374,6 +386,10 @@ async fn create_browser_view(
 
     if let Some(agent) = user_agent.as_deref().map(str::trim).filter(|value| !value.is_empty()) {
         builder = builder.user_agent(agent);
+    }
+    if hidden.unwrap_or(false) {
+        // Loading out of sight: don't take the keyboard from what the user is doing.
+        builder = builder.focused(false);
     }
     if private.unwrap_or(false) {
         // InPrivate: cookies and storage live only while private tabs are open.
@@ -545,6 +561,10 @@ async fn overlay_show(
             url.set_query(Some(&format!("overlay={kind}")));
             let window = caller.window();
             let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(url))
+                // A new webview takes the keyboard by default: the suggestions list,
+                // created on the first keystroke, would pull focus out of the field
+                // being typed in. `focus` below moves it when the overlay wants it.
+                .focused(false)
                 .transparent(true)
                 .position(LogicalPosition::new(bounds.x, bounds.y))
                 .size(LogicalSize::new(bounds.width.max(1.0), bounds.height.max(1.0)));

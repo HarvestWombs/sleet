@@ -6,6 +6,23 @@ version has no section).
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-14
+
+### Changed
+
+- Keyboard shortcuts in Settings are sorted under Tabs, Page, Bookmarks and
+  Sleet headings.
+- Settings keeps room for the scrollbar on every page, so it no longer shifts
+  sideways between short and long pages.
+
+### Fixed
+
+- Signing in with Google and other sign-in popups work: popups that ask for a
+  window size, or start blank, open as real popup windows linked to the page
+  that opened them, instead of a tab stuck on about:blank.
+- The search box on the first Home tab no longer loses focus after a letter or
+  two (the suggestions list took the keyboard the first time it appeared).
+
 ## [0.1.6] - 2026-11-30
 
 ### Changed
@@ -125,6 +142,7 @@ First release.
 - Find in page, print and save as PDF, full-screen video, crash recovery and
   signed in-app updates.
 
+[0.1.7]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.7
 [0.1.6]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.6
 [0.1.5]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.5
 [0.1.4]: https://github.com/HarvestWombs/sleet/releases/tag/v0.1.4

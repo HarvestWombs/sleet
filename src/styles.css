@@ -346,6 +346,9 @@ kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 5px
 
 /* Library and settings */
 .library-surface { position: absolute; inset: 0; overflow: auto; background: var(--paper); }
+/* Settings keeps room for the scrollbar on every page, so the layout doesn't shift
+   a few pixels between short pages (no scrollbar) and long ones. */
+.settings-surface { scrollbar-gutter: stable; }
 .library-inner { width: min(1125px, calc(100% - 90px)); margin: 0 auto; padding: 73px 0 95px; }
 .library-header { display: flex; align-items: end; justify-content: space-between; gap: 38px; padding-bottom: 30px; border-bottom: 1px solid var(--line); }
 .eyebrow { color: var(--accent-ink); font-size: calc(11px * var(--text-scale)); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
@@ -391,6 +394,8 @@ button.library-row:hover { background: var(--hover); }
 .settings-card .settings-row { padding: 13px 18px; }
 .settings-card .settings-row:last-child { border-bottom: 0; }
 .settings-section { padding-top: 23px; scroll-margin-top: 20px; }
+/* A titled card within a section (keyboard shortcuts by category). */
+.settings-group-title { margin: 26px 0 8px 4px; color: var(--accent-ink); font-size: calc(13px * var(--text-scale)); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .settings-section h3 { margin: 0 0 5px; color: var(--accent-ink); font-size: calc(13px * var(--text-scale)); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .settings-row { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 30px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .settings-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }

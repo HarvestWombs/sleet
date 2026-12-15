@@ -1,7 +1,7 @@
 import { Search, Trash2, X } from "lucide-react";
 import { hostOf, permissionName } from "../lib/permissions";
 import { permissionDelete, permissionSet, permissionsList, type SitePermission } from "../native/store";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { TEXT_AREAS, TEXT_SIZES, TOAST_POSITIONS } from "../lib/appearance";
 import { countImport, parseBookmarksHtml } from "../lib/bookmarkImport";
 import { allLinks, type Bookmark } from "../lib/bookmarks";
@@ -108,6 +108,19 @@ interface Row {
   detail?: string;
   keywords?: string;
   control: ReactNode;
+  /** Sub-heading within the section: rows sharing one get their own titled card. */
+  group?: string;
+}
+
+/** Consecutive rows with the same `group`, in order. */
+function groupRuns(rows: Row[]): { group?: string; rows: Row[] }[] {
+  const runs: { group?: string; rows: Row[] }[] = [];
+  for (const row of rows) {
+    const last = runs.at(-1);
+    if (last && last.group === row.group) last.rows.push(row);
+    else runs.push({ group: row.group, rows: [row] });
+  }
+  return runs;
 }
 
 const SECTIONS = [
@@ -493,13 +506,6 @@ export function SettingsSurface({ settings, section, downloadDirError, onChange,
       keywords: "keyboard shortcuts keys reset defaults",
       control: <ConfirmButton onConfirm={() => onChange({ shortcuts: {} })}>Reset all</ConfirmButton>,
     },
-    ...SHORTCUT_ACTIONS.map((action) => ({
-      section: "shortcuts",
-      label: action.label,
-      detail: action.group,
-      keywords: `keyboard shortcut key ${action.group} ${resolveShortcuts(settings.shortcuts)[action.id].join(" ")}`,
-      control: <ShortcutKeys action={action} overrides={settings.shortcuts ?? {}} onChange={(shortcuts) => onChange({ shortcuts })} />,
-    })),
     {
       section: "shortcuts", label: "Wait for another tab digit",
       detail: "With 10 or more tabs, Ctrl+1 could be the start of 12, so Sleet waits this long for another digit while Ctrl stays held. Letting go of Ctrl picks at once.",
@@ -507,6 +513,13 @@ export function SettingsSurface({ settings, section, downloadDirError, onChange,
       control: <MillisecondsInput label="Wait for another tab digit" value={settings.tabNumberDelay} min={50} max={2000} step={10} onCommit={(tabNumberDelay) => onChange({ tabNumberDelay })} />,
     },
     { section: "shortcuts", label: "Fixed keys", detail: "Ctrl+1–9 and Ctrl with a longer number pick a tab by number, Alt+1–9 open your pinned sites in order (Alt+9 the last), with the number row or the numpad, Esc stops a page loading, Ctrl+scroll zooms.", keywords: "keyboard digits number tab pinned escape zoom", control: <span /> },
+    ...SHORTCUT_ACTIONS.map((action) => ({
+      section: "shortcuts",
+      group: action.group,
+      label: action.label,
+      keywords: `keyboard shortcut key ${action.group} ${resolveShortcuts(settings.shortcuts)[action.id].join(" ")}`,
+      control: <ShortcutKeys action={action} overrides={settings.shortcuts ?? {}} onChange={(shortcuts) => onChange({ shortcuts })} />,
+    })),
     { section: "advanced", label: "Updates", detail: "Sleet checks a signed release feed; nothing installs without your click.", keywords: "update version upgrade release about", control: <UpdateControl /> },
     { section: "advanced", label: "Check for updates automatically", detail: "Shortly after Sleet starts and every 6 hours. A new version shows a notice; it only installs when you choose.", keywords: "update version upgrade release automatic background notify", control: <Toggle label="Check for updates automatically" checked={settings.updateCheck} onChange={set("updateCheck")} /> },
     { section: "advanced", label: "Custom user agent", detail: "Applies to tabs opened after the change. Leave empty for the default.", keywords: "ua", control: <CommitInput label="Custom user agent" value={settings.userAgent} onCommit={set("userAgent")} placeholder="Default" /> },
@@ -577,17 +590,22 @@ export function SettingsSurface({ settings, section, downloadDirError, onChange,
             return (
               <section className="settings-section" id={`settings-${id}`} key={id}>
                 {text && <h3>{title}</h3>}
-                <div className="settings-card">
-                  {sectionRows.map((row) => (
-                    <div className="settings-row" key={row.label}>
-                      <div className="settings-copy">
-                        <strong>{row.label}</strong>
-                        {row.detail && <small className={row.label === "Download location" && downloadDirError ? "is-error" : ""}>{row.detail}</small>}
-                      </div>
-                      <div className="settings-control">{row.control}</div>
+                {groupRuns(sectionRows).map((run, index) => (
+                  <Fragment key={run.group ?? `rows-${index}`}>
+                    {run.group && <h4 className="settings-group-title">{run.group}</h4>}
+                    <div className="settings-card">
+                      {run.rows.map((row) => (
+                        <div className="settings-row" key={row.label}>
+                          <div className="settings-copy">
+                            <strong>{row.label}</strong>
+                            {row.detail && <small className={row.label === "Download location" && downloadDirError ? "is-error" : ""}>{row.detail}</small>}
+                          </div>
+                          <div className="settings-control">{row.control}</div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </Fragment>
+                ))}
               </section>
             );
           })}

@@ -24,6 +24,31 @@ static UPGRADED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 static CERT_ALLOWED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 /// Labels of private (InPrivate) page webviews.
 static PRIVATE: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+/// The popup blocker's answers (allowed or not) to each page's new-window
+/// requests, in order. The engine asks the blocker first, then Tauri's
+/// `on_new_window` (lib.rs) decides how an allowed one opens and takes the answer.
+#[cfg(target_os = "windows")]
+static NEW_WINDOW_ANSWERS: Mutex<Option<std::collections::HashMap<String, std::collections::VecDeque<bool>>>> = Mutex::new(None);
+
+/// Whether the popup blocker let this page's latest new-window request through.
+/// `None` when it wasn't asked.
+#[cfg(target_os = "windows")]
+pub fn take_new_window_answer(label: &str) -> Option<bool> {
+    let mut guard = NEW_WINDOW_ANSWERS.lock().unwrap_or_else(|poison| poison.into_inner());
+    let answers = guard.get_or_insert_with(Default::default);
+    let queue = answers.get_mut(label)?;
+    let answer = queue.pop_front();
+    if queue.is_empty() {
+        answers.remove(label);
+    }
+    answer
+}
+
+#[cfg(target_os = "windows")]
+fn push_new_window_answer(label: &str, allowed: bool) {
+    let mut guard = NEW_WINDOW_ANSWERS.lock().unwrap_or_else(|poison| poison.into_inner());
+    guard.get_or_insert_with(Default::default).entry(label.to_string()).or_default().push_back(allowed);
+}
 
 fn with_set<T>(set: &Mutex<Option<HashSet<String>>>, run: impl FnOnce(&mut HashSet<String>) -> T) -> T {
     let mut guard = set.lock().unwrap_or_else(|poison| poison.into_inner());
@@ -239,7 +264,8 @@ mod imp {
                     ENGINE_PERMISSIONS_RESET.call_once(|| reset_engine_permissions(&core, None));
                 }
 
-                // Popups: only ones the user clicked for (or allowed per site) open a tab.
+                // Popups: only ones the user clicked for (or allowed per site) open; lib.rs's
+                // `on_new_window` then opens them as a tab or a real popup window.
                 let popup_app = app.clone();
                 let popup_label = label.clone();
                 let mut token = 0i64;
@@ -251,9 +277,9 @@ mod imp {
                     let opener = sender.map(|sender| pwstr(|value| unsafe { sender.Source(value) })).unwrap_or_default();
                     let origin = super::origin_of(&opener).unwrap_or_default();
                     let allowed_site = !private && stored_permission(&popup_app, &origin, "popups").as_deref() == Some("allow");
-                    if user.as_bool() || allowed_site || !BLOCK_POPUPS.load(Ordering::Relaxed) {
-                        let _ = popup_app.emit("sleet-new-tab", serde_json::json!({ "label": popup_label, "url": url }));
-                    } else {
+                    let allowed = user.as_bool() || allowed_site || !BLOCK_POPUPS.load(Ordering::Relaxed);
+                    super::push_new_window_answer(&popup_label, allowed);
+                    if !allowed {
                         let _ = popup_app.emit("sleet-popup-blocked", PopupBlocked { label: popup_label.clone(), url, origin });
                     }
                     Ok(())
